@@ -4,7 +4,10 @@ import os
 import wave
 
 import numpy as np
-import sounddevice as sd
+try:
+    import sounddevice as sd
+except Exception:
+    sd = None
 import streamlit as st
 from dotenv import load_dotenv
 
@@ -17,6 +20,8 @@ CHANNELS = 1
 
 
 def record_wav_bytes(duration: float) -> bytes:
+    if sd is None:
+        raise RuntimeError("Audio recording is not available in this environment.")
     frames = int(duration * SAMPLE_RATE)
     audio = sd.rec(frames, samplerate=SAMPLE_RATE, channels=CHANNELS, dtype="int16")
     sd.wait()
@@ -46,14 +51,25 @@ def get_agent():
 
 def main():
     st.title("Sarvam AI Local Voice Agent")
-    st.write("Click the button to record your voice and get a spoken reply.")
+    st.write("Use your microphone locally or upload a WAV file in the browser.")
     sarvam, orchestrator, selected_language, system_prompt = get_agent()
-    duration = st.slider(
-        "Recording duration (seconds)", min_value=1.0, max_value=10.0, value=5.0, step=0.5
-    )
-    if st.button("Record and respond"):
-        with st.spinner("Recording..."):
-            wav_bytes = record_wav_bytes(duration)
+    wav_bytes = None
+    if sd is not None:
+        duration = st.slider(
+            "Recording duration (seconds)",
+            min_value=1.0,
+            max_value=10.0,
+            value=5.0,
+            step=0.5,
+        )
+        if st.button("Record and respond"):
+            with st.spinner("Recording..."):
+                wav_bytes = record_wav_bytes(duration)
+    else:
+        uploaded_file = st.file_uploader("Upload a WAV file", type=["wav"])
+        if uploaded_file is not None:
+            wav_bytes = uploaded_file.read()
+    if wav_bytes:
         st.audio(wav_bytes, format="audio/wav")
         with st.spinner("Thinking with Sarvam AI..."):
             result = asyncio.run(
